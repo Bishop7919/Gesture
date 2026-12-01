@@ -73,6 +73,11 @@ All files share the addon namespace table `ns` (`local _, ns = ...`). Keep new g
 - **Cursor maths during zoom**: selection uses the un-zoomed scale (`state.pixelScale`) so the dead zone doesn't change size while zooming.
 - Wrap optional or uncertain API calls (`Settings.*`, `RegisterEvent("GLOBAL_MOUSE_DOWN")`, `SetBinding`) in `pcall` so a missing API degrades gracefully.
 
+## Releasing
+
+- `./release.sh v<version> --title "..." --notes "..." [--prerelease] [--dry-run]` (the user runs it; never run it without `--dry-run`). It refuses if `## Version` in `Gesture.toc` doesn't match, the tree is dirty, the commit isn't pushed, or `./run-tests.sh` fails. It zips the last commit with `git archive` into `Gesture/`, checks the zip holds only the .toc, its listed files, `Bindings.xml` and `icon.tga`, then calls `gh release create`.
+- New dev-only files must be marked `export-ignore` in `.gitattributes`, or the release check rejects the zip.
+
 ## Third-party code
 
 - Do not copy code, textures or other assets from other addons; write behaviour from scratch.

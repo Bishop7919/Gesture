@@ -9,3 +9,4 @@ tests/         export-ignore
 TESTING.md     export-ignore
 .github/       export-ignore
 run-tests.sh   export-ignore
+release.sh     export-ignore
