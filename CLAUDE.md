@@ -18,6 +18,7 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
 ## Platform facts (verified in game unless marked otherwise)
 
 - WoW Forever runs on the **Midnight (retail 12.x) client**, interface number **16001**. Classic-client addons and APIs do not apply.
+- The game folder is **`_forever_`**, not `_retail_`: addons go in `World of Warcraft/_forever_/Interface/AddOns/Gesture/`, saved settings in `World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/Gesture.lua`.
 - Midnight **secret values**: some API returns (mainly NPC data, mainly in combat) are secret. Tainted code may store or display them but any test (`if v then`, comparisons, `#`, indexing) errors. Wrap with `ns.Known(value, fallback)` (Core.lua) before testing.
 - Player names on Forever are **"Firstname Lastname"**. `UnitName(unit)` returns the two parts separately; the second part is where other clients put the realm. The full name is `first .. " " .. last`.
 - Emote API results:
