@@ -514,11 +514,11 @@ local function Build(parent)
 		function(item) ns.db.font.face = item.value end,
 		function() return ns.db.font.face .. " (not found)" end)
 
-	NumberBox(x, -304, "Slice text size", 6, 20, "",
+	NumberBox(x, -304, "Slice text size", ns.SLICE_TEXT_MIN, ns.SLICE_TEXT_MAX, "",
 		function() return ns.db.font.sliceSize end,
 		function(size) ns.db.font.sliceSize = size end)
 
-	NumberBox(x, -352, "Centre text size", 8, 24, "",
+	NumberBox(x, -352, "Centre text size", ns.CENTRE_TEXT_MIN, ns.CENTRE_TEXT_MAX, "",
 		function() return ns.db.font.centreSize end,
 		function(size) ns.db.font.centreSize = size end)
 

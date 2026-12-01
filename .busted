@@ -1,0 +1,9 @@
+return {
+	_all = {
+		lpath = "tests/?.lua",     -- busted is installed for LuaJIT (Lua 5.1, as WoW)
+	},
+	default = {
+		ROOT = { "tests" },
+		pattern = "_spec",
+	},
+}

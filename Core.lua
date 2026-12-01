@@ -9,6 +9,8 @@ BINDING_NAME_GESTURE_WHEEL = "Open emote wheel (hold)"
 ns.MIN_SLICES = 2
 ns.MAX_SLICES = 16
 ns.MIN_SCALE, ns.MAX_SCALE = 0.6, 1.6
+ns.SLICE_TEXT_MIN, ns.SLICE_TEXT_MAX = 6, 20
+ns.CENTRE_TEXT_MIN, ns.CENTRE_TEXT_MAX = 8, 24
 
 ---------------------------------------------------------------------------
 -- Secret values: testing one errors, so Known() substitutes a fallback.
@@ -106,6 +108,17 @@ function ns.FontPath()
 	return nil
 end
 
+local function Clamp(value, low, high)
+	return math.max(low, math.min(high, value))
+end
+
+local function ValidOutline(flags)
+	for _, outline in ipairs(ns.OUTLINES) do
+		if outline.flags == flags then return true end
+	end
+	return false
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -116,19 +129,37 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if type(GestureDB) ~= "table" then
 			GestureDB = {}
 		end
+		-- Emotes: keep text entries only, at most MAX_SLICES.
+		if type(GestureDB.emotes) == "table" then
+			local kept = {}
+			for i = 1, #GestureDB.emotes do
+				local token = GestureDB.emotes[i]
+				if type(token) == "string" and #kept < ns.MAX_SLICES then
+					kept[#kept + 1] = token
+				end
+			end
+			GestureDB.emotes = kept
+		end
 		if type(GestureDB.emotes) ~= "table" or #GestureDB.emotes < ns.MIN_SLICES then
 			GestureDB.emotes = CopyDefaults()
 		end
-		if type(GestureDB.scale) ~= "number" then
+		if type(GestureDB.scale) ~= "number" or GestureDB.scale ~= GestureDB.scale then   -- NaN
 			GestureDB.scale = 1
 		end
+		GestureDB.scale = Clamp(GestureDB.scale, ns.MIN_SCALE, ns.MAX_SCALE)
 		if type(GestureDB.font) ~= "table" then
 			GestureDB.font = CopyFontDefaults()
 		end
+		local font = GestureDB.font
 		for key, value in pairs(ns.FONT_DEFAULTS) do
-			if type(GestureDB.font[key]) ~= type(value) then
-				GestureDB.font[key] = value
+			if type(font[key]) ~= type(value) or font[key] ~= font[key] then
+				font[key] = value
 			end
+		end
+		font.sliceSize = Clamp(font.sliceSize, ns.SLICE_TEXT_MIN, ns.SLICE_TEXT_MAX)
+		font.centreSize = Clamp(font.centreSize, ns.CENTRE_TEXT_MIN, ns.CENTRE_TEXT_MAX)
+		if not ValidOutline(font.outline) then
+			font.outline = ns.FONT_DEFAULTS.outline
 		end
 		if type(GestureDB.preferMouseover) ~= "boolean" then
 			GestureDB.preferMouseover = false

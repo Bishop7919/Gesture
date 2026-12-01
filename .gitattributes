@@ -3,3 +3,9 @@
 .luarc.json    export-ignore
 README.md      export-ignore
 CLAUDE.md      export-ignore
+tests/         export-ignore
+.busted        export-ignore
+.luacheckrc    export-ignore
+TESTING.md     export-ignore
+.github/       export-ignore
+run-tests.sh   export-ignore

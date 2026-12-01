@@ -38,7 +38,7 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
 - **Gesture never changes the target or focus** and uses no protected actions (user decision). NPC mouseover emotes are therefore untargeted.
 - Wheel: opens centred on the cursor; only the cursor's direction matters; centre dead zone (40 px radius) cancels; right-click while holding cancels; Escape closes. Slice 1 is at the top, clockwise.
 - Centre label: "Cancel" in the dead zone; otherwise the recipient's first name (players) or the target's name; blank when untargeted.
-- Look and feel (modelled on OPie's behaviour, written from scratch): opening zoom from 135 % to 100 % with fade over 0.25 s; closing zoom to 125 % with fade over 0.25 s (the emote fires immediately; the zoom is visual); chosen slice grows 10 % (5 % on very large rings) in 0.1 s at a steady rate; no pointer. Animations are skipped below 20 fps.
+- Look and feel (modelled on OPie's behaviour, written from scratch): opening zoom from 135 % to 100 % with fade over 0.25 s; closing zoom to 125 % with fade over 0.25 s (the emote fires immediately; the zoom is visual); chosen slice grows 10 % in 0.1 s at a steady rate; no pointer. Animations are skipped below 20 fps.
 - Text shrinks to fit: slice text starts at the user's size and shrinks a point at a time (minimum 6) to fit inside the bubble, wrapping onto two lines only between words; the centre label is fitted on one line. Secret names are not measured.
 - Defaults (clockwise from top): Wave, Laugh, Cheer, Hello, Bow, Salute, Thank, Dance (Wave top, Cheer right, Bow bottom, Thank left). 2 to 16 slices.
 - Settings live on the **Options → AddOns → Gesture** page (`/gesture` opens it), with a standalone window only as a fallback if the Options page can't be registered.
@@ -47,6 +47,7 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
   - Wheel size (60–160 %), slice text size (6–20), centre text size (8–24): numeric input boxes, clamped on Enter or focus loss.
   - Reset to defaults resets everything except the key.
 - Settings are account-wide (`## SavedVariables: GestureDB`).
+- Saved settings are repaired at load: missing or wrong-type values get defaults; wheel size and text sizes are clamped to the ranges above; an unknown outline becomes "None"; non-text emote entries are dropped and the list is cut to 16 (fewer than 2 left: the default wheel).
 - `/gesture debug` prints what was detected at key press and what was sent.
 
 ## Files (load order from Gesture.toc)
@@ -79,5 +80,11 @@ All files share the addon namespace table `ns` (`local _, ns = ...`). Keep new g
 
 ## Checking code
 
-- Syntax check: `luac -p *.lua` (`brew install lua`). Note Homebrew's Lua is 5.4 and WoW uses 5.1; avoid 5.2+ syntax such as `goto`, integer division `//` and bitwise operators.
+- **Run everything:** `./run-tests.sh` runs the tests and Luacheck and ends with "All checks passed" or "N problems found". Run it after every change to the addon and explain the results to the user in plain English.
+- **Tests:** `busted` (config in `.busted`; runs on LuaJIT, i.e. Lua 5.1). Specs live in `tests/*_spec.lua`; `tests/wow/stubs.lua` is a minimal stubbed WoW API, `tests/wow/secret.lua` a fake secret value, `tests/helpers/load.lua` loads the addon in `.toc` order with one shared `ns`.
+- **Luacheck:** `luacheck .` (config in `.luacheckrc`). Declares the WoW API the addon reads and the globals it sets; add a new API there when the addon starts using it.
+- **Rule: update the tests whenever behaviour changes.** A change to the behaviour spec, a pitfall, or a new setting needs a matching test change in the same piece of work. Add stubs only for API the addon actually calls.
+- Install (once): `brew install luajit luarocks`, then `luarocks --lua-dir="$(brew --prefix luajit)" --lua-version=5.1 install --local busted` and the same for `luacheck`.
+- `TESTING.md` holds the manual in-game checklist; update it when behaviour changes.
+- Syntax check without the tools: `luac -p *.lua`. Homebrew's Lua is 5.4+ and WoW uses 5.1; avoid 5.2+ syntax such as `goto`, integer division `//` and bitwise operators.
 - WoW globals are unknown to standard Lua tools; `.luarc.json` (if present) disables undefined-global warnings.

@@ -127,3 +127,7 @@ $RECYCLE.BIN/
 # Claude Code: personal settings and notes
 .claude/
 CLAUDE.local.md
+
+# Test tools: coverage output, if luacov is ever used
+luacov.stats.out
+luacov.report.out
