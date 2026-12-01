@@ -1,19 +1,12 @@
 -- Gesture: Emotes.lua
--- Knows which emotes exist and what to call them.
--- Loaded first (see Gesture.toc), so the other files can use what it defines.
+-- Default wheel and the list of available emotes.
 
--- Every addon file receives two values from the game: the addon's folder name
--- and a table shared by all files of this addon (the "namespace"). We ignore
--- the name here (_ is Lua's convention for "unused") and keep the table as ns.
 local _, ns = ...
 
--- The wheel a new user starts with: emote tokens (the game's internal names),
--- listed clockwise starting from the top slice:
---   top Wave, right Cheer, bottom Bow, left Thank; the diagonals hold
---   Laugh (top-right), Hello (bottom-right), Salute (bottom-left), Dance (top-left).
+-- Clockwise from the top: Wave top, Cheer right, Bow bottom, Thank left.
 ns.DEFAULTS = { "WAVE", "LAUGH", "CHEER", "HELLO", "BOW", "SALUTE", "THANK", "DANCE" }
 
--- A backup list, used only if the game's own emote list can't be read.
+-- Used only if the game's emote globals can't be read.
 local FALLBACK = {
 	"AGREE", "AMAZE", "ANGRY", "APOLOGIZE", "APPLAUD", "BASHFUL", "BECKON", "BEG",
 	"BITE", "BLINK", "BLUSH", "BOGGLE", "BONK", "BORED", "BOUNCE", "BOW", "BRB",
@@ -27,44 +20,36 @@ local FALLBACK = {
 	"WHISTLE", "WINK", "YES",
 }
 
--- Turns "/wave" or "WAVE" into "Wave" for display.
+-- "/wave" or "WAVE" -> "Wave".
 local function Pretty(text)
-	text = text:gsub("^/", "")                 -- drop a leading slash
-	text = text:lower()                        -- "WAVE" -> "wave"
-	return (text:gsub("^%l", string.upper))    -- capitalise the first letter
-	-- (gsub returns two values; the extra brackets keep only the first)
+	text = text:gsub("^/", "")
+	text = text:lower()
+	return (text:gsub("^%l", string.upper))
 end
 
--- Builds ns.emotes (a sorted list of { token = "WAVE", name = "Wave" }) and
--- ns.emoteByToken (the same entries, looked up by token).
--- Called once at login, when the game's emote data is certainly loaded.
+-- Builds ns.emotes (sorted { token, name } list) and ns.emoteByToken. Called at login.
 function ns.BuildEmoteList()
 	local list, seen = {}, {}
 
-	-- The game defines globals named EMOTE1_TOKEN, EMOTE2_TOKEN, ... (the token)
-	-- and EMOTE1_CMD1, ... (the localised slash command, e.g. "/wave").
-	-- The numbering has gaps, so we check every number rather than stopping
-	-- at the first missing one.
+	-- EMOTE<n>_TOKEN / EMOTE<n>_CMD1 globals; numbering has gaps, so scan the full range.
 	for i = 1, 1500 do
-		local token = _G["EMOTE" .. i .. "_TOKEN"]     -- _G is the table of all globals
+		local token = _G["EMOTE" .. i .. "_TOKEN"]
 		if type(token) == "string" and not seen[token] then
 			seen[token] = true
 			local command = _G["EMOTE" .. i .. "_CMD1"]
-			list[#list + 1] = {                          -- #list is the list's length
+			list[#list + 1] = {
 				token = token,
 				name = Pretty(type(command) == "string" and command or token),
 			}
 		end
 	end
 
-	-- Nothing found: use the backup list instead.
 	if #list == 0 then
-		for _, token in ipairs(FALLBACK) do              -- ipairs walks a list in order
+		for _, token in ipairs(FALLBACK) do
 			list[#list + 1] = { token = token, name = Pretty(token) }
 		end
 	end
 
-	-- Alphabetical by display name, for the settings window.
 	table.sort(list, function(a, b) return a.name < b.name end)
 
 	ns.emotes = list
@@ -74,9 +59,7 @@ function ns.BuildEmoteList()
 	end
 end
 
--- The display name for a token, e.g. "WAVE" -> "Wave".
 function ns.EmoteName(token)
 	local entry = ns.emoteByToken and ns.emoteByToken[token]
 	return entry and entry.name or Pretty(token)
-	-- "a and b or c" is Lua's shorthand for "if a then b else c"
 end

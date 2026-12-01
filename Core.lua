@@ -1,10 +1,8 @@
 -- Gesture: Core.lua
--- Saved settings, deciding who an emote is for, and performing it.
+-- Saved settings, fonts, snapshot (who the emote is for), performing the emote.
 
-local addonName, ns = ...   -- addonName is "Gesture" (the folder name)
+local addonName, ns = ...
 
--- Text shown in Options > Keybindings. The game looks these globals up by
--- name: BINDING_HEADER_<header> and BINDING_NAME_<binding name>.
 BINDING_HEADER_GESTURE = "Gesture"
 BINDING_NAME_GESTURE_WHEEL = "Open emote wheel (hold)"
 
@@ -13,11 +11,7 @@ ns.MAX_SLICES = 16
 ns.MIN_SCALE, ns.MAX_SCALE = 0.6, 1.6
 
 ---------------------------------------------------------------------------
--- Secret values
--- On the modern client, some game functions can return "secret" values
--- (mainly about NPCs, and mainly in combat). Addon code may store or display
--- them, but any test like "if value then" on a secret causes an error.
--- Known() checks first, and substitutes a safe answer if the value is secret.
+-- Secret values: testing one errors, so Known() substitutes a fallback.
 ---------------------------------------------------------------------------
 local issecretvalue = _G.issecretvalue    -- nil on clients without secrets
 
@@ -29,17 +23,13 @@ local function Known(value, ifSecret)
 end
 ns.Known = Known
 
--- Do you have a target? If the game won't say, assume yes: the emote then
--- goes to "your current target", which is the right result either way.
+-- Secret counts as yes: the emote then goes to the current target either way.
 function ns.TargetExists()
 	return Known(UnitExists("target"), true) and true or false
 end
 
 ---------------------------------------------------------------------------
--- Saved settings
--- GestureDB is declared in Gesture.toc (## SavedVariables), so the game
--- writes it to disk at logout and gives it back when the addon loads.
--- It is account-wide: every character shares it.
+-- Saved settings (GestureDB, account-wide)
 ---------------------------------------------------------------------------
 local function CopyDefaults()
 	local copy = {}
@@ -49,19 +39,18 @@ local function CopyDefaults()
 	return copy
 end
 
--- Text settings. face is a font's name from ns.FontList(); "Game default"
--- uses the game's own font. outline is "", "OUTLINE" or "THICKOUTLINE".
+-- face: a name from ns.FontList(). outline: "", "OUTLINE" or "THICKOUTLINE".
 ns.FONT_DEFAULTS = { face = "Game default", sliceSize = 10, centreSize = 12, outline = "" }
 
 local function CopyFontDefaults()
 	local copy = {}
-	for key, value in pairs(ns.FONT_DEFAULTS) do   -- pairs walks every key of a table
+	for key, value in pairs(ns.FONT_DEFAULTS) do
 		copy[key] = value
 	end
 	return copy
 end
 
--- Resets everything in the settings window except the wheel key.
+-- Resets everything except the wheel key.
 function ns.ResetToDefaults()
 	ns.db.emotes = CopyDefaults()
 	ns.db.scale = 1
@@ -70,8 +59,7 @@ function ns.ResetToDefaults()
 end
 
 ---------------------------------------------------------------------------
--- Fonts: a few of the game's own, plus any registered by other addons
--- through LibSharedMedia (a shared library many addons include), if present.
+-- Fonts: built-in plus LibSharedMedia, if another addon provides it
 ---------------------------------------------------------------------------
 local BUILTIN_FONTS = {
 	{ name = "Game default" },                         -- no path: the game's font
@@ -93,7 +81,6 @@ function ns.FontList()
 		list[#list + 1] = font
 		seen[font.name] = true
 	end
-	-- LibStub is how addons find shared libraries; true = don't error if missing.
 	local ok, media = pcall(function()
 		return LibStub and LibStub("LibSharedMedia-3.0", true)
 	end)
@@ -108,7 +95,7 @@ function ns.FontList()
 	return list
 end
 
--- The file path of the chosen font, or nil for the game's default.
+-- Path of the chosen font, or nil for the game's default.
 function ns.FontPath()
 	local face = ns.db.font.face
 	for _, font in ipairs(ns.FontList()) do
@@ -119,18 +106,16 @@ function ns.FontPath()
 	return nil
 end
 
--- An invisible frame used only to listen for game events.
 local events = CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")     -- fires after each addon's files load
-events:RegisterEvent("PLAYER_LOGIN")     -- fires once the character is in the world
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 
 events:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == addonName then
-		-- First run: GestureDB doesn't exist yet, so create it.
+		-- Create or repair saved settings.
 		if type(GestureDB) ~= "table" then
 			GestureDB = {}
 		end
-		-- Fill in anything missing or broken.
 		if type(GestureDB.emotes) ~= "table" or #GestureDB.emotes < ns.MIN_SLICES then
 			GestureDB.emotes = CopyDefaults()
 		end
@@ -140,32 +125,30 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if type(GestureDB.font) ~= "table" then
 			GestureDB.font = CopyFontDefaults()
 		end
-		for key, value in pairs(ns.FONT_DEFAULTS) do     -- add any newly added font settings
+		for key, value in pairs(ns.FONT_DEFAULTS) do
 			if type(GestureDB.font[key]) ~= type(value) then
 				GestureDB.font[key] = value
 			end
 		end
 		if type(GestureDB.preferMouseover) ~= "boolean" then
-			GestureDB.preferMouseover = false             -- default: your target comes first
+			GestureDB.preferMouseover = false
 		end
-		ns.db = GestureDB                    -- shorter name for the other files
-		self:UnregisterEvent("ADDON_LOADED") -- only needed once
+		ns.db = GestureDB
+		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
-		ns.BuildEmoteList()                  -- Emotes.lua
-		ns.InitConfig()                      -- Config.lua
+		ns.BuildEmoteList()
+		ns.InitConfig()
 	end
 end)
 
 ---------------------------------------------------------------------------
--- Who is the emote for? Decided once, when the key goes down.
--- Returns a small table, the "snapshot":
---   { mode = "target" }                            emote at your current target
---   { mode = "player", name = ..., display = ... }  emote at this player by name
---   { mode = "none" }                              emote at no one
+-- Snapshot: who the emote is for, decided at key press.
+--   { mode = "target" }                             current target at release
+--   { mode = "player", name = ..., display = ... }  this player by full name
+--   { mode = "none" }                               untargeted
 ---------------------------------------------------------------------------
 
--- The player under the cursor (in the world or on a unit frame), as a
--- snapshot, or nil if there isn't one. Secret answers count as "no".
+-- Player under the cursor as a snapshot, or nil. Secrets count as no.
 local function MouseoverPlayer()
 	if not (Known(UnitExists("mouseover"), false) and Known(UnitIsPlayer("mouseover"), false)) then
 		return nil
@@ -175,10 +158,7 @@ local function MouseoverPlayer()
 	if type(name) ~= "string" or name == "" then
 		return nil
 	end
-	-- On Forever, names are "Firstname Lastname", and the game reports the two
-	-- parts separately (the second where other versions of the game put a
-	-- realm). The emote needs the full name, with a space. The wheel's centre
-	-- shows only the first name (display).
+	-- Forever names: UnitName returns first and last separately; emotes need "First Last".
 	local full = name
 	if type(lastName) == "string" and lastName ~= "" then
 		full = name .. " " .. lastName
@@ -187,7 +167,6 @@ local function MouseoverPlayer()
 end
 
 function ns.Snapshot()
-	-- In debug mode, show what the game reports at the moment of the key press.
 	if ns.debug then
 		ns.Debug("key down: target exists=", UnitExists("target"),
 			"mouseover exists=", UnitExists("mouseover"),
@@ -197,28 +176,22 @@ function ns.Snapshot()
 	local hasTarget = ns.TargetExists()
 
 	if ns.db.preferMouseover then
-		-- "Mouseover first": a player under the cursor wins; otherwise your
-		-- target (an NPC under the cursor can't be aimed at by name).
 		local player = MouseoverPlayer()
 		if player then return player end
 		if hasTarget then return { mode = "target" } end
 		return { mode = "none" }
 	end
 
-	-- "Target first" (default): your target wins; otherwise a player under
-	-- the cursor; otherwise no one (NPC under the cursor, or nothing).
 	if hasTarget then return { mode = "target" } end
 	return MouseoverPlayer() or { mode = "none" }
 end
 
--- Puts the name the emote will go to into a text label (the wheel's centre).
--- Blank when the emote would go to no one.
+-- Sets label to the recipient's name; blank when untargeted.
 function ns.SetWhoText(label, snapshot)
 	if snapshot.mode == "player" then
 		label:SetText(snapshot.display)
 	elseif snapshot.mode == "target" and ns.TargetExists() then
-		-- Your target's name may be secret (NPCs in combat). Labels can usually
-		-- show secrets; pcall ("protected call") catches the error if not.
+		-- Target name may be secret; pcall in case the label refuses it.
 		if not pcall(label.SetText, label, UnitName("target")) then
 			label:SetText("")
 		end
@@ -230,10 +203,7 @@ end
 ---------------------------------------------------------------------------
 -- Performing the emote
 ---------------------------------------------------------------------------
--- DoEmote comes first: your in-game tests confirmed it can aim an emote at a
--- player by name. C_ChatInfo.PerformEmote (the newer name) is only a backup;
--- aiming it by name was never tested. Neither function is protected,
--- so no special buttons are needed and this works in combat.
+-- DoEmote is verified to aim by name; PerformEmote is only a fallback.
 local function EmoteFunction()
 	if type(_G.DoEmote) == "function" then
 		return _G.DoEmote, "DoEmote"
@@ -244,8 +214,7 @@ local function EmoteFunction()
 	end
 end
 
--- Debug mode (/gesture debug): prints what the addon saw and what it sent.
--- Not saved; it switches off at logout or /reload.
+-- /gesture debug; not saved.
 ns.debug = false
 
 local function Debug(...)
@@ -265,15 +234,13 @@ function ns.Perform(token, snapshot)
 
 	local ok, result, aimedAt
 	if snapshot.mode == "target" and ns.TargetExists() then
-		-- No second argument = your current target (works for NPCs too).
 		aimedAt = "(current target)"
 		ok, result = pcall(emote, token)
 	elseif snapshot.mode == "player" then
-		-- Aimed by name, so it reaches them even after the cursor moved away.
 		aimedAt = snapshot.name
 		ok, result = pcall(emote, token, snapshot.name)
 	else
-		-- "none" = at no one, even if you've picked up a target since.
+		-- Untargeted even if a target was acquired since.
 		aimedAt = "none"
 		ok, result = pcall(emote, token, "none")
 	end
@@ -283,14 +250,13 @@ function ns.Perform(token, snapshot)
 	if not ok then
 		print("|cffffd100Gesture:|r emote failed: " .. tostring(result))
 	elseif Known(result, false) == true then
-		-- The function returns true for emotes you can't use (e.g. faction ones).
+		-- true means the emote is unavailable (e.g. faction-specific).
 		print("|cffffd100Gesture:|r you can't use that emote.")
 	end
 end
 
 ---------------------------------------------------------------------------
--- The keybinding (Bindings.xml calls this with "down" or "up")
--- A global function, because Bindings.xml can only see globals.
+-- Keybinding (called from Bindings.xml with "down" or "up")
 ---------------------------------------------------------------------------
 function Gesture_OnBinding(keystate)
 	if keystate == "down" then
@@ -300,8 +266,7 @@ function Gesture_OnBinding(keystate)
 	end
 end
 
--- Slash commands: /gesture opens the settings window;
--- /gesture debug switches debug messages on or off.
+-- /gesture opens settings; /gesture debug toggles debug output.
 SLASH_GESTURE1 = "/gesture"
 SlashCmdList.GESTURE = function(message)
 	if (message or ""):lower():match("^%s*debug") then

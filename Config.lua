@@ -1,42 +1,36 @@
 -- Gesture: Config.lua
--- The settings page, shown in Options > AddOns > Gesture (/gesture opens it),
--- in three columns:
---   General : wheel key, who to aim at first, wheel size, text settings
---   Wheel   : the wheel's emotes, in order (move up/down, remove)
---   Emotes  : every emote, searchable; click to add
--- If the game's Options window can't take the page, the same settings appear
--- in a standalone window instead (a fallback that normally never shows).
+-- Settings page (Options > AddOns > Gesture), in three columns: General,
+-- Wheel (slice order) and Emotes (searchable, click to add). Falls back to a
+-- standalone window if the Options page can't be registered.
 
 local _, ns = ...
 
--- Short local names for maths functions.
 local max, min, floor = math.max, math.min, math.floor
 
-local ROWS = 16            -- rows per list (the wheel holds at most 16 anyway)
+local ROWS = 16
 local ROW_HEIGHT = 20
 local LIST_WIDTH = 210
 local GENERAL_X, WHEEL_X, EMOTES_X = 16, 246, 486
-local TOP_Y = -64          -- where the lists start
+local TOP_Y = -64
 
 local CONTENT_WIDTH, CONTENT_HEIGHT = 714, 470
-local content              -- holds every setting; placed on the Options page
-local category             -- the Options page, once registered
+local content              -- holds every setting
+local category             -- the registered Options page
 local wheelRows, emoteRows = {}, {}
-local updaters = {}        -- functions that redraw a dropdown's shown value
-local inputs = {}          -- { box, function returning its value } for Refresh
+local updaters = {}        -- redraw each dropdown's shown value
+local inputs = {}          -- { box, getter } pairs
 local search, countText, pageText, bindButton
-local offset = 0           -- how far the right-hand list is scrolled
-local filtered = {}        -- the emotes matching the search box
-local capturing = false    -- waiting for a key press to set the wheel key
-local pendingKey           -- a key already used elsewhere, waiting to be pressed again
-local bindHint             -- the text under the key button
+local offset = 0           -- emote list scroll
+local filtered = {}        -- emotes matching the search
+local capturing = false    -- waiting for a key press
+local pendingKey           -- conflicting key awaiting a second press
+local bindHint
 
 ---------------------------------------------------------------------------
--- Changing the wheel
+-- Editing the wheel
 ---------------------------------------------------------------------------
-local Refresh   -- declared here, defined below, so the functions above can call it
+local Refresh   -- defined below
 
--- Where a token sits on the wheel (its position), or nil if it isn't on it.
 local function PositionOf(token)
 	for i, t in ipairs(ns.db.emotes) do
 		if t == token then return i end
@@ -58,19 +52,17 @@ local function Remove(i)
 	end
 end
 
--- Swap slice i with its neighbour (direction -1 = up, +1 = down).
+-- direction: -1 up, +1 down.
 local function Move(i, direction)
 	local list, j = ns.db.emotes, i + direction
 	if list[j] then
-		list[i], list[j] = list[j], list[i]   -- Lua can swap two values in one line
+		list[i], list[j] = list[j], list[i]
 		Refresh()
 	end
 end
 
 ---------------------------------------------------------------------------
--- Choices for the dropdown lists. Each returns a list of items:
---   { text = shown name, value = what gets saved, font = font file to draw
---     the name in (fonts list only) }
+-- Dropdown items: { text, value, font (optional font path) }
 ---------------------------------------------------------------------------
 local function AimItems()
 	return {
@@ -96,9 +88,7 @@ local function OutlineItems()
 end
 
 ---------------------------------------------------------------------------
--- The wheel key. Uses the game's own key bindings, so it is the same
--- setting as Options > Keybindings > AddOns > Gesture: change either and
--- the other shows it. Bindings can't be changed during combat.
+-- Wheel key: uses the game's bindings, so it matches Options > Keybindings.
 ---------------------------------------------------------------------------
 local MODIFIER_KEYS = {
 	LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true,
@@ -106,7 +96,6 @@ local MODIFIER_KEYS = {
 }
 local MOUSE_BUTTONS = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
--- A key's readable name, e.g. "SHIFT-G" -> "Shift-G".
 local function KeyLabel(key)
 	return GetBindingText and GetBindingText(key) or key
 end
@@ -116,8 +105,7 @@ local function KeyText()
 	return key and KeyLabel(key) or "Not set"
 end
 
--- What a key currently does elsewhere (readable), or nil if it's free
--- or already opens the wheel.
+-- The key's other action, or nil if free or already ours.
 local function ConflictName(key)
 	local action = GetBindingAction(key)
 	if not action or action == "" or action == "GESTURE_WHEEL" then return nil end
@@ -130,7 +118,7 @@ local function StopCapture()
 	if bindButton then bindButton:EnableKeyboard(false) end
 end
 
--- Sets the wheel key (or clears it when key is nil) and saves it.
+-- Binds key (nil clears) and saves.
 local function SetWheelKey(key)
 	StopCapture()
 	if InCombatLockdown() then
@@ -140,12 +128,12 @@ local function SetWheelKey(key)
 	end
 	local ok, problem = pcall(function()
 		for _, old in ipairs({ GetBindingKey("GESTURE_WHEEL") }) do
-			SetBinding(old)                            -- no action = unbind
+			SetBinding(old)
 		end
 		if key then
-			SetBinding(key, "GESTURE_WHEEL")           -- replaces whatever it did before
+			SetBinding(key, "GESTURE_WHEEL")
 		end
-		SaveBindings(GetCurrentBindingSet())           -- write to disk (account or character set)
+		SaveBindings(GetCurrentBindingSet())
 	end)
 	if not ok then
 		print("|cffffd100Gesture:|r couldn't set the key: " .. tostring(problem))
@@ -153,30 +141,27 @@ local function SetWheelKey(key)
 	Refresh()
 end
 
--- Called with each key pressed while waiting. A free key is bound at once.
--- A key used elsewhere must be pressed a second time in a row to confirm;
--- pressing a different key starts the check again with that key.
+-- A conflicting key must be pressed twice in a row to confirm.
 local function OnCapturedKey(key)
 	if ConflictName(key) and pendingKey ~= key then
-		pendingKey = key                               -- ask for confirmation
+		pendingKey = key
 		Refresh()
 		return
 	end
 	SetWheelKey(key)
 end
 
--- Turns the key just pressed (plus any held Alt/Ctrl/Shift) into a binding
--- name like "ALT-CTRL-SHIFT-G", the order the game uses.
+-- "ALT-CTRL-SHIFT-<key>", in the game's order.
 local function WithModifiers(key)
 	return (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
 		.. (IsShiftKeyDown() and "SHIFT-" or "") .. key
 end
 
 ---------------------------------------------------------------------------
--- Redrawing the window from the saved settings
+-- Redraw from saved settings
 ---------------------------------------------------------------------------
 Refresh = function()
-	if not content or not content:IsVisible() then return end   -- only redraw when on screen
+	if not content or not content:IsVisible() then return end
 	local list = ns.db.emotes
 
 	-- General column.
@@ -200,7 +185,7 @@ Refresh = function()
 		end
 	end
 
-	-- Wheel column: the wheel's slices, in order.
+	-- Wheel column.
 	countText:SetFormattedText("Your wheel (%d/%d)", #list, ns.MAX_SLICES)
 	for i, row in ipairs(wheelRows) do
 		local token = list[i]
@@ -215,12 +200,12 @@ Refresh = function()
 		end
 	end
 
-	-- Emotes column: every emote matching the search box.
-	wipe(filtered)                                -- empty the table, keep it for reuse
+	-- Emotes column.
+	wipe(filtered)
 	local query = search:GetText():lower()
 	for _, entry in ipairs(ns.emotes or {}) do
 		if query == "" or entry.name:lower():find(query, 1, true)
-			or entry.token:lower():find(query, 1, true) then   -- true = plain text, not a pattern
+			or entry.token:lower():find(query, 1, true) then
 			filtered[#filtered + 1] = entry
 		end
 	end
@@ -234,9 +219,9 @@ Refresh = function()
 			row.token = entry.token
 			row.text:SetText(entry.name .. (used and "  (on wheel)" or ""))
 			if used or full then
-				row.text:SetTextColor(0.5, 0.5, 0.5)    -- grey: can't add
+				row.text:SetTextColor(0.5, 0.5, 0.5)
 			else
-				row.text:SetTextColor(1, 0.82, 0)       -- gold: click to add
+				row.text:SetTextColor(1, 0.82, 0)
 			end
 			row:SetEnabled(not used and not full)
 			row:Show()
@@ -255,10 +240,10 @@ Refresh = function()
 end
 
 ---------------------------------------------------------------------------
--- Building blocks
+-- Widgets
 ---------------------------------------------------------------------------
 
--- A small button drawn with one of the game's built-in arrow/minus textures.
+-- Button using a built-in texture set (path .. "-Up"/"-Down"/"-Disabled").
 local function IconButton(parent, path, size, onClick, hasDisabled)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(size, size)
@@ -287,27 +272,25 @@ local function SmallButton(parent, text, width, onClick)
 	return b
 end
 
--- Draws text in a given font file, or the game's font if that fails.
 local function DefaultFontPath()
 	return GameFontHighlightSmall and GameFontHighlightSmall:GetFont() or "Fonts\\FRIZQT__.TTF"
 end
 
+-- Sets the font, falling back to the default if path fails.
 local function ShowInFont(fontString, path, size)
 	if not (path and fontString:SetFont(path, size, "")) then
 		fontString:SetFont(DefaultFontPath(), size, "")
 	end
 end
 
--- A labelled number box: digits only, checked against low..high when you
--- press Enter or click away (out-of-range numbers are pulled into range).
--- Escape puts the saved value back. get/set read and save the value.
+-- Numeric box, clamped to low..high on Enter or focus loss; Escape reverts.
 local function NumberBox(x, y, labelText, low, high, suffix, get, set)
 	Text(content, "GameFontHighlightSmall", "TOPLEFT", x, y, labelText)
 	local box = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
 	box:SetSize(44, 20)
-	box:SetPoint("TOPLEFT", x + 6, y - 14)        -- the template's border sits outside the box
+	box:SetPoint("TOPLEFT", x + 6, y - 14)        -- template border sits outside
 	box:SetAutoFocus(false)
-	box:SetNumeric(true)                           -- digits only
+	box:SetNumeric(true)
 	box:SetMaxLetters(3)
 	box:SetJustifyH("CENTER")
 	local function Commit(self)
@@ -315,12 +298,12 @@ local function NumberBox(x, y, labelText, low, high, suffix, get, set)
 		if number then
 			set(max(low, min(high, floor(number))))
 		end
-		self:SetText(tostring(get()))              -- show what was actually saved
+		self:SetText(tostring(get()))
 	end
-	box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- focus lost -> Commit
+	box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)   -- triggers Commit
 	box:SetScript("OnEditFocusLost", Commit)
 	box:SetScript("OnEscapePressed", function(self)
-		self:SetText(tostring(get()))              -- undo the typing
+		self:SetText(tostring(get()))
 		self:ClearFocus()
 	end)
 	local after = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -329,27 +312,25 @@ local function NumberBox(x, y, labelText, low, high, suffix, get, set)
 	inputs[#inputs + 1] = { box, get }
 end
 
--- Dropdown lists. Only one can be open at a time; clicking anywhere else
--- closes it (GLOBAL_MOUSE_DOWN fires for every mouse press in the game).
-local MAX_VISIBLE = 12        -- longer lists scroll with the mouse wheel
+-- Own dropdowns (Blizzard's menu rows are pooled; don't restyle them).
+-- One open at a time; a click elsewhere closes it.
+local MAX_VISIBLE = 12        -- longer lists scroll
 local ITEM_HEIGHT = 20
 local DROPDOWN_WIDTH = 200
 local openList
 
 local closer = CreateFrame("Frame")
-pcall(closer.RegisterEvent, closer, "GLOBAL_MOUSE_DOWN")   -- pcall: harmless if the event didn't exist
+pcall(closer.RegisterEvent, closer, "GLOBAL_MOUSE_DOWN")
 closer:SetScript("OnEvent", function()
 	if openList and not openList:IsMouseOver() and not openList.owner:IsMouseOver() then
 		openList:Hide()
 	end
 end)
 
--- getItems: function returning the items; isCurrent(item): is it the saved
--- one; onSelect(item): save it; missing(): text to show if nothing matches.
+-- isCurrent(item): is it saved; onSelect(item): save it; missing(): text if none matches.
 local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 	Text(content, "GameFontHighlightSmall", "TOPLEFT", x, y, labelText)
 
-	-- The closed dropdown: a button showing the current choice and an arrow.
 	local button = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
 	button:SetSize(DROPDOWN_WIDTH, 22)
 	button:SetPoint("TOPLEFT", x, y - 14)
@@ -365,10 +346,9 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 	ShowInFont(shown, nil, 12)
 	shown:SetTextColor(1, 1, 1)
 
-	-- The open list, drawn above everything else.
 	local list = CreateFrame("Frame", nil, content, "BackdropTemplate")
 	list:SetFrameStrata("FULLSCREEN_DIALOG")
-	list:SetClampedToScreen(true)                  -- never off the edge of the screen
+	list:SetClampedToScreen(true)
 	list:SetWidth(DROPDOWN_WIDTH)
 	list:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, 2)
 	list:SetBackdrop({
@@ -413,7 +393,7 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 			end
 			local item = items[list.offset + i]
 			row.item = item
-			ShowInFont(row.text, item.font, 13)    -- font names appear in their own font
+			ShowInFont(row.text, item.font, 13)    -- font names in their own font
 			row.text:SetText(item.text)
 			row.text:SetTextColor(1, 1, 1)
 			row.check:SetShown(isCurrent(item))
@@ -423,7 +403,6 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 			list.rows[i]:Hide()
 		end
 		list:SetHeight(visible * ITEM_HEIGHT + 16)
-		-- Show a hint when the list scrolls.
 		if #items > MAX_VISIBLE then
 			more:SetFormattedText("%d-%d of %d", list.offset + 1, list.offset + visible, #items)
 		else
@@ -446,7 +425,7 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 		end
 		if openList then openList:Hide() end
 		list.items = getItems()
-		-- Scroll so the current choice is in view.
+		-- Scroll the current choice into view.
 		local current = 1
 		for i, item in ipairs(list.items) do
 			if isCurrent(item) then current = i end
@@ -457,7 +436,6 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 		openList = list
 	end)
 
-	-- Keeps the closed dropdown showing the saved choice (called by Refresh).
 	updaters[#updaters + 1] = function()
 		for _, item in ipairs(getItems()) do
 			if isCurrent(item) then
@@ -472,16 +450,14 @@ local function Dropdown(x, y, labelText, getItems, isCurrent, onSelect, missing)
 end
 
 ---------------------------------------------------------------------------
--- Building the window
+-- Layout
 ---------------------------------------------------------------------------
 local function Build(parent)
-	-- One frame holding everything, placed inside parent (the Options page,
-	-- or the fallback window).
 	content = CreateFrame("Frame", nil, parent)
 	content:SetSize(CONTENT_WIDTH, CONTENT_HEIGHT)
 	content:SetScript("OnShow", function() Refresh() end)
 	content:SetScript("OnHide", StopCapture)
-	-- Keep the key display current if it's changed in Options > Keybindings.
+	-- Track changes made in Options > Keybindings.
 	content:RegisterEvent("UPDATE_BINDINGS")
 	content:SetScript("OnEvent", function() Refresh() end)
 
@@ -495,15 +471,15 @@ local function Build(parent)
 	bindButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	bindButton:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
-			SetWheelKey(nil)                           -- right-click clears
+			SetWheelKey(nil)
 		elseif not capturing then
 			capturing = true
-			self:EnableKeyboard(true)                  -- receive the next key press
+			self:EnableKeyboard(true)
 			Refresh()
 		end
 	end)
 	bindButton:SetScript("OnKeyDown", function(_, key)
-		if not capturing or MODIFIER_KEYS[key] then return end   -- wait for a real key
+		if not capturing or MODIFIER_KEYS[key] then return end
 		if key == "ESCAPE" then
 			StopCapture()
 			Refresh()
@@ -511,9 +487,7 @@ local function Build(parent)
 			OnCapturedKey(WithModifiers(key))
 		end
 	end)
-	-- Setting an OnKeyDown script switches keyboard capture on for the frame,
-	-- which would swallow every key press in the game while the settings are
-	-- visible. Switch it off; it's switched on only while waiting for a key.
+	-- OnKeyDown enables keyboard capture, which would swallow every key; enable only while capturing.
 	bindButton:EnableKeyboard(false)
 	bindButton:SetScript("OnMouseDown", function(_, button)
 		if capturing and MOUSE_BUTTONS[button] then
@@ -525,7 +499,6 @@ local function Build(parent)
 	bindHint:SetJustifyH("LEFT")
 	bindHint:SetMaxLines(3)
 
-	-- Who wins when you have a target AND a player is under the cursor.
 	Dropdown(x, -136, "Aim priority (target and mouseover)", AimItems,
 		function(item) return item.value == ns.db.preferMouseover end,
 		function(item) ns.db.preferMouseover = item.value end)
@@ -569,7 +542,6 @@ local function Build(parent)
 		row:SetPoint("TOPLEFT", WHEEL_X, TOP_Y - (i - 1) * ROW_HEIGHT)
 		row.text = Text(row, "GameFontHighlightSmall", "LEFT", 4, 0)
 
-		-- Each button remembers its own i (Lua gives every loop pass a fresh i).
 		row.up = IconButton(row, "Interface\\Buttons\\UI-ScrollBar-ScrollUpButton", 20,
 			function() Move(i, -1) end, true)
 		row.up:SetPoint("RIGHT", -40, 0)
@@ -589,7 +561,7 @@ local function Build(parent)
 	search = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
 	search:SetSize(LIST_WIDTH - 10, 20)
 	search:SetPoint("TOPLEFT", EMOTES_X + 6, -48)
-	search:SetAutoFocus(false)                         -- don't grab the keyboard on open
+	search:SetAutoFocus(false)
 	local hint = Text(search, "GameFontDisableSmall", "LEFT", 2, 0, "Search...")
 	search:SetScript("OnTextChanged", function(self)
 		hint:SetShown(self:GetText() == "")
@@ -599,13 +571,13 @@ local function Build(parent)
 	search:SetScript("OnEscapePressed", search.ClearFocus)
 	search:SetScript("OnEnterPressed", search.ClearFocus)
 
-	-- An invisible area under the list that listens for the mouse wheel.
+	-- Mouse-wheel scrolling for the emote list.
 	local listArea = CreateFrame("Frame", nil, content)
 	listArea:SetPoint("TOPLEFT", EMOTES_X, TOP_Y - 8)
 	listArea:SetSize(LIST_WIDTH, ROWS * ROW_HEIGHT)
 	listArea:EnableMouseWheel(true)
 	listArea:SetScript("OnMouseWheel", function(_, delta)
-		offset = offset - delta * 3                    -- wheel up = delta 1
+		offset = offset - delta * 3
 		Refresh()
 	end)
 
@@ -628,11 +600,10 @@ local function Build(parent)
 end
 
 ---------------------------------------------------------------------------
--- The Options > AddOns > Gesture page.
+-- Options page and fallback window
 ---------------------------------------------------------------------------
 
--- Shrinks the settings to fit if the Options page is smaller than they are
--- (e.g. at a large UI scale). Never enlarges them.
+-- Shrinks (never enlarges) the content to fit the page.
 local function FitToPage(page)
 	local width, height = page:GetSize()
 	if not width or width <= 0 then return end
@@ -642,13 +613,12 @@ local function FitToPage(page)
 	content:SetPoint("TOPLEFT", page, "TOPLEFT", 10 / scale, -40 / scale)   -- offsets scale too
 end
 
--- Called once at login (Core.lua). Wrapped in pcall: if this client's
--- Options system differs, the addon still works and the fallback is used.
+-- Called at login; on failure, /gesture uses the fallback window.
 function ns.InitConfig()
 	if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
 	pcall(function()
 		local page = CreateFrame("Frame")
-		page:Hide()                                    -- the Options window shows it when selected
+		page:Hide()                                    -- shown by the Options window
 		local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 		title:SetPoint("TOPLEFT", 16, -14)
 		title:SetText("Gesture Options")
@@ -660,7 +630,6 @@ function ns.InitConfig()
 	end)
 end
 
--- The fallback: a standalone window, built only if the page isn't available.
 local fallbackWindow
 local function ToggleFallbackWindow()
 	if not fallbackWindow then
@@ -670,7 +639,7 @@ local function ToggleFallbackWindow()
 		fallbackWindow:SetFrameStrata("DIALOG")
 		fallbackWindow:SetMovable(true)
 		fallbackWindow:EnableMouse(true)
-		fallbackWindow:RegisterForDrag("LeftButton")          -- drag to move
+		fallbackWindow:RegisterForDrag("LeftButton")
 		fallbackWindow:SetScript("OnDragStart", fallbackWindow.StartMoving)
 		fallbackWindow:SetScript("OnDragStop", fallbackWindow.StopMovingOrSizing)
 		fallbackWindow:Hide()
@@ -686,7 +655,6 @@ local function ToggleFallbackWindow()
 	fallbackWindow:SetShown(not fallbackWindow:IsShown())
 end
 
--- /gesture: open Options at the Gesture page, or the fallback window.
 function ns.ToggleConfig()
 	if category then
 		local ok = pcall(Settings.OpenToCategory, category:GetID())
