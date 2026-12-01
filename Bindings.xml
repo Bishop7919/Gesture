@@ -1,0 +1,15 @@
+<!--
+  Gesture: Bindings.xml
+  The game reads this file automatically (it must be called exactly Bindings.xml).
+  It adds one entry to Options > Keybindings > AddOns.
+
+  runOnUp="true"  : the script runs twice per press, once when the key goes down
+                    and once when it comes back up. The game passes "down" or "up"
+                    in a variable called keystate.
+  category/header : where the entry is listed in the Keybindings menu.
+-->
+<Bindings>
+	<Binding name="GESTURE_WHEEL" runOnUp="true" header="GESTURE" category="ADDONS">
+		Gesture_OnBinding(keystate)
+	</Binding>
+</Bindings>
