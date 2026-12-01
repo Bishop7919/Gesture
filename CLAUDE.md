@@ -12,7 +12,7 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
 - When the user asks to "evaluate first" or "create nothing", explain and propose; do not edit files.
 - Ask before changing any behaviour listed under "Behaviour spec" below.
 - Use British English in comments and user-facing text.
-- Comment the code thoroughly in plain English: the user reads it to learn Lua and the WoW API.
+- Keep code comments short and functional.
 - Do not bump `## Version` in `Gesture.toc` unless asked.
 
 ## Platform facts (verified in game unless marked otherwise)
@@ -28,7 +28,6 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
   - `C_ChatInfo.PerformEmote` exists, but `PerformEmote(token, "mouseover")` on an NPC is untargeted, and aiming it by name is untested. Gesture prefers `DoEmote` and falls back to `PerformEmote` only if `DoEmote` is missing.
   - Neither is protected; no hardware event needed. Server throttle of about 0.25 s between emotes.
 - `/target [@mouseover]`-style macro conditionals reportedly do not resolve on Forever (per the Manners addon's source; not verified by us).
-- The game setting "Interact on Left Click" causes "You need to be closer to interact with that target" when clicking distant NPCs. It is not caused by Gesture.
 
 ## Behaviour spec (decided with the user; ask before changing)
 
@@ -75,17 +74,10 @@ All files share the addon namespace table `ns` (`local _, ns = ...`). Keep new g
 
 ## Third-party code
 
-- **OPie**: its licence is "All rights reserved. Do not redistribute, in whole or in part". Its behaviour inspired the wheel; never copy its code, textures or other assets.
+- Do not copy code, textures or other assets from other addons; write behaviour from scratch.
 - No libraries are bundled. LibSharedMedia is used only if another addon provides it (`LibStub("LibSharedMedia-3.0", true)`).
 
 ## Checking code
 
 - Syntax check: `luac -p *.lua` (`brew install lua`). Note Homebrew's Lua is 5.4 and WoW uses 5.1; avoid 5.2+ syntax such as `goto`, integer division `//` and bitwise operators.
 - WoW globals are unknown to standard Lua tools; `.luarc.json` (if present) disables undefined-global warnings.
-
-## Releasing (the user runs these)
-
-1. Set `## Version` in `Gesture.toc`; commit and push.
-2. Build the zip from the commit: `git archive --format=zip --prefix=Gesture/ -o ~/Desktop/Gesture-X.Y.Z.zip HEAD` (files marked `export-ignore` in `.gitattributes` are excluded).
-3. `gh release create vX.Y.Z ~/Desktop/Gesture-X.Y.Z.zip --title "Gesture X.Y.Z" --notes "..."` (add `--prerelease` for betas).
-4. Upload the same zip to CurseForge, game version WoW Forever.
