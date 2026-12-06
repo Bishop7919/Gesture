@@ -67,6 +67,7 @@ Run `/reload` after installing the build. Turn on `/gesture debug` to see who ea
 ### Combat
 
 - [ ] In combat, emote at a targeted enemy NPC, at an untargeted enemy under the cursor, and at a player: no Lua errors, and the centre label behaves.
+- [ ] In a dungeon, in combat: the wheel opens, release prints "emotes are currently blocked" once (not on every try), nothing is sent and BugSack stays empty. After combat, emotes work again; the next lockdown warns again.
 - [ ] Try to change the key in combat: Gesture says it can't.
 
 ### Keyboard still works afterwards

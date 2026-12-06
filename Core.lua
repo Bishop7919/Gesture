@@ -259,9 +259,29 @@ local function Debug(...)
 end
 ns.Debug = Debug
 
+-- Midnight blocks addon emotes during chat lockdown (e.g. dungeon combat).
+local function ChatLocked()
+	local chat = _G.C_ChatInfo
+	if not (chat and type(chat.InChatMessagingLockdown) == "function") then return false end
+	local ok, locked = pcall(chat.InChatMessagingLockdown)
+	return ok and Known(locked, true) and true or false
+end
+
+local lockdownWarned = false
+
 function ns.Perform(token, snapshot)
 	local emote, emoteName = EmoteFunction()
 	if not emote then return end
+
+	if ChatLocked() then
+		Debug("not sent", token, "(chat lockdown)")
+		if not lockdownWarned then
+			lockdownWarned = true
+			print("|cffffd100Gesture:|r emotes are currently blocked.")
+		end
+		return
+	end
+	lockdownWarned = false
 
 	local ok, result, aimedAt
 	if snapshot.mode == "target" and ns.TargetExists() then

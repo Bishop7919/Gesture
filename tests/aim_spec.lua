@@ -251,6 +251,52 @@ describe("performing the emote", function()
 		assert.are.equal("Ann Smith", call.target)
 	end)
 
+	it("sends nothing during chat lockdown and says so once", function()
+		S.chatLocked = true
+		for _ = 1, 3 do
+			UI.Press()
+			UI.ReleaseAt(0)
+		end
+		assert.are.equal(0, #S.emoteCalls)
+		local warnings = 0
+		for _, line in ipairs(S.printed) do
+			if line:find("blocked", 1, true) then warnings = warnings + 1 end
+		end
+		assert.are.equal(1, warnings)
+	end)
+
+	it("warns again in a later lockdown, and emotes normally in between", function()
+		S.chatLocked = true
+		UI.Press(); UI.ReleaseAt(0)
+		S.chatLocked = false
+		S.time = S.time + 1
+		UI.Press(); UI.ReleaseAt(0)
+		AssertSent("none")
+		S.chatLocked = true
+		S.time = S.time + 1
+		UI.Press(); UI.ReleaseAt(0)
+		local warnings = 0
+		for _, line in ipairs(S.printed) do
+			if line:find("blocked", 1, true) then warnings = warnings + 1 end
+		end
+		assert.are.equal(2, warnings)
+		assert.are.equal(1, #S.emoteCalls)
+	end)
+
+	it("treats a secret lockdown answer as locked", function()
+		S.chatLocked = S.Secret.new()
+		UI.Press()
+		assert.has_no.errors(function() UI.ReleaseAt(0) end)
+		assert.are.equal(0, #S.emoteCalls)
+	end)
+
+	it("emotes normally if the lockdown check is missing", function()
+		_G.C_ChatInfo.InChatMessagingLockdown = nil
+		UI.Press()
+		UI.ReleaseAt(0)
+		AssertSent("none")
+	end)
+
 	it("does nothing, without errors, if neither emote function exists", function()
 		_G.DoEmote, _G.C_ChatInfo = nil, nil
 		UI.Press()

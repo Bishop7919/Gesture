@@ -27,7 +27,8 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
   - `DoEmote(token, "Firstname Lastname")`: works on players, even after the cursor moves away.
   - `DoEmote(token, "Firstname-Lastname")`: fails (untargeted).
   - `C_ChatInfo.PerformEmote` exists, but `PerformEmote(token, "mouseover")` on an NPC is untargeted, and aiming it by name is untested. Gesture prefers `DoEmote` and falls back to `PerformEmote` only if `DoEmote` is missing.
-  - Neither is protected; no hardware event needed. Server throttle of about 0.25 s between emotes.
+  - `DoEmote` is now a deprecated wrapper (`Blizzard_DeprecatedChatInfo`) that calls `C_ChatInfo.PerformEmote`.
+  - No hardware event needed, but `PerformEmote` is **protected during chat lockdown** (seen in a dungeon: `ADDON_ACTION_BLOCKED`; `pcall` does not catch it, the call is silently dropped). `C_ChatInfo.InChatMessagingLockdown()` exists on Forever and reports it. Server throttle of about 0.25 s between emotes.
 - `/target [@mouseover]`-style macro conditionals reportedly do not resolve on Forever (per the Manners addon's source; not verified by us).
 
 ## Behaviour spec (decided with the user; ask before changing)
@@ -36,6 +37,7 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
   - Aim priority "Target first" (default): target → emote at the *current* target on release (untargeted if the target is gone by then; a new target counts). No target, player under cursor → that player by full name. NPC under cursor or nothing → untargeted.
   - Aim priority "Mouseover first": player under cursor → that player; else target; else untargeted.
   - If there was no target at press and one is acquired while holding, the snapshot still wins.
+- **Chat lockdown**: the wheel opens as normal; on release Gesture checks `C_ChatInfo.InChatMessagingLockdown()` and, if locked (or the answer is secret), sends nothing and prints "emotes are currently blocked" once per lockdown.
 - **Gesture never changes the target or focus** and uses no protected actions (user decision). NPC mouseover emotes are therefore untargeted.
 - Wheel: opens centred on the cursor; only the cursor's direction matters; centre dead zone (40 px radius) cancels; right-click while holding cancels; Escape closes. Slice 1 is at the top, clockwise.
 - Centre label: "Cancel" in the dead zone; otherwise the recipient's first name (players) or the target's name; blank when untargeted.

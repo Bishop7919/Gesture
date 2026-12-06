@@ -299,6 +299,7 @@ function S.install(opts)
 	S.emoteCalls = {}
 	S.emoteReturn = nil
 	S.emoteError = nil
+	S.chatLocked = false
 	S.printed = {}
 	S.badFonts = {}
 	S.savedBindings = 0
@@ -359,7 +360,10 @@ function S.install(opts)
 		end
 	end
 	_G.DoEmote = Recorder("DoEmote")
-	_G.C_ChatInfo = { PerformEmote = Recorder("PerformEmote") }
+	_G.C_ChatInfo = {
+		PerformEmote = Recorder("PerformEmote"),
+		InChatMessagingLockdown = function() return S.chatLocked end,
+	}
 
 	-- Bindings: S.bindings[key] = action.
 	_G.GetBindingKey = function(action)
