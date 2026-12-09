@@ -20,19 +20,30 @@ luarocks --lua-dir="$(brew --prefix luajit)" --lua-version=5.1 install --local l
 
 ## In-game checklist (before each release)
 
+Run the whole checklist **on each client you are releasing for**: WoW Forever (`_forever_` folder, loads `Gesture_Camelot.toc`) and Retail (`_retail_` folder, loads `Gesture.toc`). On each, check the AddOns list shows Gesture without "Out of date", and that `/dump select(4, GetBuildInfo())` matches that client's `## Interface`.
+
 Run `/reload` after installing the build. Turn on `/gesture debug` to see who each emote was aimed at; turn it off again at the end.
 
 ### Targeting: aim priority "Target first" (default)
 
 - [ ] Target an NPC, open the wheel anywhere, pick an emote: it goes to the NPC.
 - [ ] Target a player, hover another player, emote: it goes to the **target**.
-- [ ] No target, hover a player: it goes to that player (chat shows their full "Firstname Lastname").
+- [ ] No target, hover a player: it goes to that player (Forever: chat shows their full "Firstname Lastname").
 - [ ] No target, hover a player, press the key, move the cursor off them, release: still goes to that player.
 - [ ] No target, hover an NPC: untargeted (no name in the emote text).
 - [ ] No target, nothing under the cursor: untargeted.
 - [ ] Target something, press the key, clear the target (Escape is fine) while holding, release: untargeted.
 - [ ] Target A, press the key, switch target to B while holding, release: goes to B.
 - [ ] No target, press the key, target something while holding, release: untargeted.
+
+### Retail only: player names
+
+With `/gesture debug` on, no target:
+
+- [ ] Hover a player **from your own realm**, emote: it reaches them, and debug shows their name alone (no realm).
+- [ ] Hover a player **from another realm** (ideally one with a space or hyphen, e.g. Argent Dawn), emote: it reaches them, and debug shows `Name-Realm` with the realm compacted (`Name-ArgentDawn`).
+- [ ] For both: press the key, move the cursor off them, release: it still reaches them.
+- [ ] The centre label shows only the character name, without the realm.
 
 ### Targeting: aim priority "Mouseover first"
 

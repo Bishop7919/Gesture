@@ -37,7 +37,7 @@ describe("loading", function()
 		assert.is_not_nil(rawget(_G, "jit"))
 	end)
 
-	it("reads the .toc: interface 16001, GestureDB saved, four files in order", function()
+	it("reads the Forever .toc: interface 16001, GestureDB saved, four files in order", function()
 		local toc = Load.Toc()
 		assert.are.equal("16001", toc.fields.Interface)
 		assert.are.equal("GestureDB", toc.fields.SavedVariables)

@@ -38,9 +38,24 @@ tag="v$number"
 zip="Gesture-$number.zip"
 
 # --- Safety checks ----------------------------------------------------------
-toc_version=$(grep -E '^## Version:' Gesture.toc | sed -E 's/^## Version:[[:space:]]*//' | tr -d '\r')
-[ "$toc_version" = "$number" ] \
-	|| fail "Gesture.toc says version $toc_version, but you asked for $number. Update ## Version first."
+# Both clients' manifests: Forever (Camelot) and Retail.
+TOCS=(Gesture_Camelot.toc Gesture.toc)
+
+# Files a .toc lists, one per line, in order.
+toc_files() {
+	grep -vE '^[[:space:]]*(#|$)' "$1" | tr -d '\r' | tr '\\' '/' \
+		| sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//'
+}
+
+for toc in "${TOCS[@]}"; do
+	[ -f "$toc" ] || fail "$toc is missing."
+	toc_version=$(grep -E '^## Version:' "$toc" | sed -E 's/^## Version:[[:space:]]*//' | tr -d '\r')
+	[ "$toc_version" = "$number" ] \
+		|| fail "$toc says version $toc_version, but you asked for $number. Update ## Version in both .toc files first."
+done
+
+[ "$(toc_files "${TOCS[0]}")" = "$(toc_files "${TOCS[1]}")" ] \
+	|| fail "${TOCS[0]} and ${TOCS[1]} don't list the same files in the same order."
 
 if [ -n "$(git status --porcelain)" ]; then
 	if [ "$dry_run" -eq 1 ]; then
@@ -67,18 +82,19 @@ echo "== Building $zip =="
 rm -f "$zip"
 git archive --format=zip --prefix=Gesture/ -o "$zip" HEAD || fail "couldn't build the zip."
 
-# Expected: Gesture/, the .toc, icon.tga, Bindings.xml (loaded by name, not listed
-# in the .toc) and every file the .toc lists.
+# Expected: Gesture/, both .toc files, icon.tga, Bindings.xml (loaded by name,
+# not listed in the .toc) and every file the .toc files list.
 expected=$(mktemp)
 actual=$(mktemp)
 trap 'rm -f "$expected" "$actual"' EXIT
 {
 	echo "Gesture/"
-	echo "Gesture/Gesture.toc"
+	for toc in "${TOCS[@]}"; do
+		echo "Gesture/$toc"
+		toc_files "$toc" | sed 's|^|Gesture/|'
+	done
 	echo "Gesture/icon.tga"
 	echo "Gesture/Bindings.xml"
-	grep -vE '^[[:space:]]*(#|$)' Gesture.toc | tr -d '\r' | tr '\\' '/' \
-		| sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s|^|Gesture/|'
 } | sort -u > "$expected"
 unzip -Z1 "$zip" | sort -u > "$actual"
 

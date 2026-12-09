@@ -17,10 +17,13 @@ local function ReadFile(path)
 end
 Load.ReadFile = ReadFile
 
--- { files = {...}, fields = { Interface = "16001", ... } }
-function Load.Toc()
+Load.FOREVER_TOC = "Gesture_Camelot.toc"
+Load.RETAIL_TOC = "Gesture.toc"
+
+-- { files = {...}, fields = { Interface = "16001", ... } }; path defaults to the Forever .toc.
+function Load.Toc(path)
 	local toc = { files = {}, fields = {} }
-	for line in ReadFile("Gesture.toc"):gmatch("[^\r\n]+") do
+	for line in ReadFile(path or Load.FOREVER_TOC):gmatch("[^\r\n]+") do
 		local key, value = line:match("^##%s*([^:]+):%s*(.-)%s*$")
 		if key then
 			toc.fields[key] = value

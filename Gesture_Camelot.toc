@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Gesture
+## Notes: Hold a key, point, release: an emote wheel aimed at your target or the player under your cursor.
+## Author: unsolved0785
+## Version: 0.2.0
+## SavedVariables: GestureDB
+## IconTexture: Interface\AddOns\Gesture\icon
+
+Emotes.lua
+Core.lua
+Wheel.lua
+Config.lua

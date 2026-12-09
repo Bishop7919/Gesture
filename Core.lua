@@ -12,6 +12,10 @@ ns.MIN_SCALE, ns.MAX_SCALE = 0.6, 1.6
 ns.SLICE_TEXT_MIN, ns.SLICE_TEXT_MAX = 6, 20
 ns.CENTRE_TEXT_MIN, ns.CENTRE_TEXT_MAX = 8, 24
 
+-- WoW Forever (Camelot client) uses interface 16xxx-19xxx; anything else is Retail.
+local interface = select(4, GetBuildInfo())
+ns.IS_FOREVER = type(interface) == "number" and interface >= 16000 and interface <= 19999
+
 ---------------------------------------------------------------------------
 -- Secret values: testing one errors, so Known() substitutes a fallback.
 ---------------------------------------------------------------------------
@@ -179,22 +183,34 @@ end)
 --   { mode = "none" }                               untargeted
 ---------------------------------------------------------------------------
 
+-- Name to aim an emote at, from UnitName's two values.
+-- Forever: second is the last name -> "First Last".
+-- Retail: second is the realm (nil or "" on your own realm) -> "Name" or "Name-Realm".
+function ns.FullName(name, second)
+	if type(second) ~= "string" or second == "" then
+		return name
+	end
+	if ns.IS_FOREVER then
+		return name .. " " .. second
+	end
+	local realm = second:gsub("[%s%-]", "")
+	if realm == "" then
+		return name
+	end
+	return name .. "-" .. realm
+end
+
 -- Player under the cursor as a snapshot, or nil. Secrets count as no.
 local function MouseoverPlayer()
 	if not (Known(UnitExists("mouseover"), false) and Known(UnitIsPlayer("mouseover"), false)) then
 		return nil
 	end
-	local name, lastName = UnitName("mouseover")
-	name, lastName = Known(name, nil), Known(lastName, nil)
+	local name, second = UnitName("mouseover")
+	name, second = Known(name, nil), Known(second, nil)
 	if type(name) ~= "string" or name == "" then
 		return nil
 	end
-	-- Forever names: UnitName returns first and last separately; emotes need "First Last".
-	local full = name
-	if type(lastName) == "string" and lastName ~= "" then
-		full = name .. " " .. lastName
-	end
-	return { mode = "player", name = full, display = name }
+	return { mode = "player", name = ns.FullName(name, second), display = name }
 end
 
 function ns.Snapshot()

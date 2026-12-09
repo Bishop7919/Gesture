@@ -24,6 +24,7 @@ read_globals = {
 	"GetBindingAction",
 	"GetBindingKey",
 	"GetBindingText",
+	"GetBuildInfo",
 	"GetCurrentBindingSet",
 	"GetCursorPosition",
 	"GetFramerate",

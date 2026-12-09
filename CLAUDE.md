@@ -1,6 +1,6 @@
 # Gesture
 
-An emote wheel addon for **WoW Forever**. Hold a keybind, point the cursor towards a slice, release to perform that emote. The emote goes to your target, otherwise the player under the cursor, otherwise no one.
+An emote wheel addon for **WoW Forever** and **Retail**. Hold a keybind, point the cursor towards a slice, release to perform that emote. The emote goes to your target, otherwise the player under the cursor, otherwise no one.
 
 ## Git handling
 
@@ -13,7 +13,24 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
 - Ask before changing any behaviour listed under "Behaviour spec" below.
 - Use British English in comments and user-facing text.
 - Keep code comments short and functional.
-- Do not bump `## Version` in `Gesture.toc` unless asked.
+- Do not bump `## Version` in the `.toc` files unless asked.
+
+## Clients
+
+One folder, one shared codebase, one `.toc` per client (as Details! does):
+
+| Client | Manifest | `## Interface` |
+|---|---|---|
+| WoW Forever (internal client name "Camelot") | `Gesture_Camelot.toc` | `16001` |
+| Retail | `Gesture.toc` | current Retail number (`120107` at the time of writing) |
+
+- The two `.toc` files must stay **identical apart from `## Interface`**: same files in the same order, same Version, Title, Notes, Author, SavedVariables and IconTexture. Tests and `release.sh` check this.
+- **Update Retail's `## Interface` every Retail patch** (check in game with `/dump select(4, GetBuildInfo())`), and the matching `S.RETAIL_INTERFACE` in `tests/wow/stubs.lua`.
+- `ns.IS_FOREVER` (Core.lua) is true when `select(4, GetBuildInfo())` is 16000–19999. Use it only where the clients differ; today that is only player names (`ns.FullName`).
+- Player names sent to emotes (`ns.FullName`):
+  - Forever: `"First Last"` (see below).
+  - Retail: `UnitName`'s second value is the realm, nil or `""` for your own realm. Other realm: `"Name-Realm"` with spaces and hyphens removed from the realm (`"Argent Dawn"` → `"ArgentDawn"`). Own realm: the name alone; the player's own realm is never appended. **Aiming by `"Name-Realm"` is untested in game on Retail.**
+  - The centre label shows only the first name / character name on both clients.
 
 ## Platform facts (verified in game unless marked otherwise)
 
@@ -53,14 +70,15 @@ Never stage, commit, push or tag; the user handles all git operations. Read-only
 - Saved settings are repaired at load: missing or wrong-type values get defaults; wheel size and text sizes are clamped to the ranges above; an unknown outline becomes "None"; non-text emote entries are dropped and the list is cut to 16 (fewer than 2 left: the default wheel).
 - `/gesture debug` prints what was detected at key press and what was sent.
 
-## Files (load order from Gesture.toc)
+## Files (load order from the .toc files)
 
 | File | Role |
 |---|---|
-| `Gesture.toc` | Manifest: interface 16001, title, notes, author, version, `GestureDB`, icon, file list |
+| `Gesture_Camelot.toc` | Forever manifest: interface 16001, title, notes, author, version, `GestureDB`, icon, file list |
+| `Gesture.toc` | Retail manifest: identical apart from `## Interface` |
 | `Bindings.xml` | The `GESTURE_WHEEL` binding with `runOnUp="true"`; calls global `Gesture_OnBinding(keystate)` |
 | `Emotes.lua` | Default wheel; builds the emote list from `EMOTE<n>_TOKEN` / `EMOTE<n>_CMD1` globals (fallback list if none) |
-| `Core.lua` | Saved settings and defaults, fonts list, secret-value helper, snapshot (who the emote is for), performing the emote, keybind handler, slash commands, debug |
+| `Core.lua` | Client detection (`ns.IS_FOREVER`), player names (`ns.FullName`), saved settings and defaults, fonts list, secret-value helper, snapshot (who the emote is for), performing the emote, keybind handler, slash commands, debug |
 | `Wheel.lua` | Drawing the ring, cursor tracking, slice selection, animations, text fitting, right-click catcher |
 | `Config.lua` | The settings page: key capture, dropdowns, number boxes, emote lists |
 | `icon.tga` | 64×64 addon-list icon (wave emoji from Noto Emoji, Apache 2.0, in a gold ring) |
@@ -78,7 +96,7 @@ All files share the addon namespace table `ns` (`local _, ns = ...`). Keep new g
 
 ## Releasing
 
-- `./release.sh v<version> --title "..." --notes "..." [--prerelease] [--dry-run]` (the user runs it; never run it without `--dry-run`). It refuses if `## Version` in `Gesture.toc` doesn't match, the tree is dirty, the commit isn't pushed, or `./run-tests.sh` fails. It zips the last commit with `git archive` into `Gesture/`, checks the zip holds only the .toc, its listed files, `Bindings.xml` and `icon.tga`, then calls `gh release create`.
+- `./release.sh v<version> --title "..." --notes "..." [--prerelease] [--dry-run]` (the user runs it; never run it without `--dry-run`). It refuses if `## Version` in either `.toc` doesn't match, the two `.toc` files don't list identical files, the tree is dirty, the commit isn't pushed, or `./run-tests.sh` fails. It zips the last commit with `git archive` into `Gesture/`, checks the zip holds only both `.toc` files, their listed files, `Bindings.xml` and `icon.tga`, then calls `gh release create`.
 - New dev-only files must be marked `export-ignore` in `.gitattributes`, or the release check rejects the zip.
 
 ## Third-party code
@@ -89,7 +107,7 @@ All files share the addon namespace table `ns` (`local _, ns = ...`). Keep new g
 ## Checking code
 
 - **Run everything:** `./run-tests.sh` runs the tests and Luacheck and ends with "All checks passed" or "N problems found". Run it after every change to the addon and explain the results to the user in plain English.
-- **Tests:** `busted` (config in `.busted`; runs on LuaJIT, i.e. Lua 5.1). Specs live in `tests/*_spec.lua`; `tests/wow/stubs.lua` is a minimal stubbed WoW API, `tests/wow/secret.lua` a fake secret value, `tests/helpers/load.lua` loads the addon in `.toc` order with one shared `ns`.
+- **Tests:** `busted` (config in `.busted`; runs on LuaJIT, i.e. Lua 5.1). Specs live in `tests/*_spec.lua`; `tests/wow/stubs.lua` is a minimal stubbed WoW API, `tests/wow/secret.lua` a fake secret value, `tests/helpers/load.lua` loads the addon in `.toc` order (read from `Gesture_Camelot.toc`; `Load.Toc(path)` reads either) with one shared `ns`. `GetBuildInfo` returns `S.interface` (default 16001, Forever); set `Load.Addon({ interface = ... })` to load as Retail.
 - **Luacheck:** `luacheck .` (config in `.luacheckrc`). Declares the WoW API the addon reads and the globals it sets; add a new API there when the addon starts using it.
 - **Rule: update the tests whenever behaviour changes.** A change to the behaviour spec, a pitfall, or a new setting needs a matching test change in the same piece of work. Add stubs only for API the addon actually calls.
 - Install (once): `brew install luajit luarocks`, then `luarocks --lua-dir="$(brew --prefix luajit)" --lua-version=5.1 install --local busted` and the same for `luacheck`.

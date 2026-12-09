@@ -272,6 +272,9 @@ end
 
 S.GAME_FONT = "Fonts\\FRIZQT__.TTF"
 
+S.FOREVER_INTERFACE = 16001
+S.RETAIL_INTERFACE = 120107
+
 -- Some real emote globals, with gaps in the numbering.
 S.DEFAULT_EMOTE_GLOBALS = {
 	[1] = { "AGREE", "/agree" }, [5] = { "BOW", "/bow" }, [9] = { "CHEER", "/cheer" },
@@ -305,8 +308,13 @@ function S.install(opts)
 	S.savedBindings = 0
 	S.settings = { opened = {} }
 	S.refuseSecretText = false
+	-- Interface number from GetBuildInfo: 16001 (Forever) unless opts.interface or setup changes it.
+	S.interface = opts.interface or S.FOREVER_INTERFACE
 
 	_G.CreateFrame = S.CreateFrame
+	_G.GetBuildInfo = function()
+		return "12.0.0", "00000", "Jan 1 2026", S.interface
+	end
 	_G.UIParent = NewFrame("Frame", nil, nil)
 	_G.UISpecialFrames = {}
 	_G.SlashCmdList = {}
