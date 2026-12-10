@@ -29,7 +29,7 @@ One folder, one shared codebase, one `.toc` per client (as Details! does):
 - `ns.IS_FOREVER` (Core.lua) is true when `select(4, GetBuildInfo())` is 16000–19999. Use it only where the clients differ; today that is only player names (`ns.FullName`).
 - Player names sent to emotes (`ns.FullName`):
   - Forever: `"First Last"` (see below).
-  - Retail: `UnitName`'s second value is the realm, nil or `""` for your own realm. Other realm: `"Name-Realm"` with spaces and hyphens removed from the realm (`"Argent Dawn"` → `"ArgentDawn"`). Own realm: the name alone; the player's own realm is never appended. **Aiming by `"Name-Realm"` is untested in game on Retail.**
+  - Retail: `UnitName`'s second value is the realm, nil or `""` for your own realm. Other realm: `"Name-Realm"` with spaces and hyphens removed from the realm (`"Argent Dawn"` → `"ArgentDawn"`). Own realm: the name alone; the player's own realm is never appended.
   - The centre label shows only the first name / character name on both clients.
 
 ## Platform facts (verified in game unless marked otherwise)
@@ -45,7 +45,7 @@ One folder, one shared codebase, one `.toc` per client (as Details! does):
   - `DoEmote(token, "Firstname-Lastname")`: fails (untargeted).
   - `C_ChatInfo.PerformEmote` exists, but `PerformEmote(token, "mouseover")` on an NPC is untargeted, and aiming it by name is untested. Gesture prefers `DoEmote` and falls back to `PerformEmote` only if `DoEmote` is missing.
   - `DoEmote` is now a deprecated wrapper (`Blizzard_DeprecatedChatInfo`) that calls `C_ChatInfo.PerformEmote`.
-  - No hardware event needed, but `PerformEmote` is **protected during chat lockdown** (seen in a dungeon: `ADDON_ACTION_BLOCKED`; `pcall` does not catch it, the call is silently dropped). `C_ChatInfo.InChatMessagingLockdown()` exists on Forever and reports it. Server throttle of about 0.25 s between emotes.
+  - No hardware event needed, but `PerformEmote` is **protected during chat lockdown** (seen in a dungeon: `ADDON_ACTION_BLOCKED`; `pcall` does not catch it, the call is silently dropped). `C_ChatInfo.InChatMessagingLockdown()` exists on both clients and reports it. Server throttle of about 0.25 s between emotes.
 - `/target [@mouseover]`-style macro conditionals reportedly do not resolve on Forever (per the Manners addon's source; not verified by us).
 
 ## Behaviour spec (decided with the user; ask before changing)
